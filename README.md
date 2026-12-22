@@ -12,6 +12,10 @@ A simple and elegant Android note-taking application built with modern Android d
 - 💾 Local persistence with Room database
 - 🎨 Clean and intuitive interface
 - 🕒 Auto-save timestamps
+- 🔍 Note search
+- ⭐ Favorite notes
+- 👀 Markdown preview
+- 🔄 **Built-in self update** (check GitHub Releases → download APK → install)
 
 ## 📥 Download
 
@@ -21,6 +25,67 @@ A simple and elegant Android note-taking application built with modern Android d
 | **Dev** | ![PreRelease](https://img.shields.io/badge/status-prerelease-orange) | [PreRelease APK](https://github.com/wsdjeg/noteflow-app/releases/prerelease) |
 
 > **Note**: PreRelease is automatically built on every push to master branch. It may contain unstable features.
+
+## 🔄 Self Update
+
+应用内置自更新能力，入口在 **「关于」页面 → 检查更新**。
+
+### 工作流程
+
+```
+点击检查更新
+   ↓
+GET api.github.com/repos/wsdjeg/noteflow-app/releases
+   ↓
+比较版本号 / commit hash
+   ↓
+发现新版本 → 弹出更新对话框（Markdown 渲染 Release Notes）
+   ↓
+下载 APK 到应用专属目录（无需存储权限）
+   ↓
+FileProvider → 系统安装器
+```
+
+### 版本号约定
+
+| 类型 | 格式 | 示例 |
+|------|------|------|
+| 开发版 | `<base>-dev-<short sha>` | `1.1-dev-abc1234` |
+| 稳定版 | `<base>` | `1.1` |
+
+CI 在构建时把短 commit hash 注入开发版版本号（`1.1-dev` → `1.1-dev-abc1234`）。
+
+### 判断逻辑
+
+- **开发版**：若同号正式版已发布（如本地 `1.1-dev-abc1234`，远端已有 `v1.1`），
+  优先提示升级到正式版；否则比较 prerelease 的 commit hash，相同则已是最新。
+- **稳定版**：从 releases 中取最新稳定版与最新预发布版，比较版本号取较大者与当前版本比较。
+
+### 细节处理
+
+- **ETag 缓存**：响应体与 ETag 存入 SharedPreferences，命中 `304 Not Modified` 时复用缓存
+  （304 不消耗 GitHub API 未认证 60 次/小时的配额）
+- **速率限制**：403 时解析 `X-RateLimit-Reset`，提示配额重置时间
+- **prerelease fallback**：CI 使用 delete + recreate 更新 prerelease，
+  列表接口偶尔漏掉它，此时改用 `/releases/tags/prerelease` 直接获取
+- **下载可取消**：进度对话框的取消按钮触发协程取消，并清理不完整文件
+- **安装权限**：Android 8.0+ 未授予「安装未知来源应用」时，跳转系统授权页
+- **签名一致**：CI 缓存 debug keystore，否则自更新安装会因签名不同而失败
+
+### 相关文件
+
+```
+app/src/main/java/com/noteflow/app/update/
+├── UpdateChecker.kt   # 版本检查、版本号比较、ETag 缓存
+└── Updater.kt         # APK 下载与安装
+
+app/src/main/java/com/noteflow/app/ui/AboutActivity.kt
+app/src/main/res/layout/activity_about.xml
+app/src/main/res/layout/item_about_link.xml
+app/src/main/res/layout/dialog_update_info.xml
+app/src/main/res/layout/dialog_download_progress.xml
+app/src/main/res/xml/file_paths.xml
+```
 
 ## 🛠 Tech Stack
 
@@ -50,7 +115,11 @@ app/src/main/java/com/noteflow/app/
 │   └── NoteRepository.kt
 ├── ui/                # Activities
 │   ├── MainActivity.kt
-│   └── NoteDetailActivity.kt
+│   ├── NoteDetailActivity.kt
+│   └── AboutActivity.kt        # 关于 + 自更新
+├── update/            # Self update
+│   ├── UpdateChecker.kt
+│   └── Updater.kt
 └── viewmodel/         # ViewModels
     └── NoteViewModel.kt
 ```
@@ -90,15 +159,18 @@ This project uses GitHub Actions for automated builds:
 ### Release Workflow
 
 ```
-master push → Build APK → Create/Update prerelease tag
+master push → 注入 commit hash → Build APK → Create/Update prerelease tag
 tag v*      → Build APK → Create Release with CHANGELOG
 ```
 
+PreRelease 与 Release 都会上传 APK 到 GitHub Releases，供应用内自更新下载。
+
 ## 📋 Roadmap
 
-- [ ] Note search functionality
-- [ ] Categories/Tags
-- [ ] Markdown support
+- [x] Note search functionality
+- [x] Categories/Tags
+- [x] Markdown support
+- [x] Self update
 - [ ] Export notes
 - [ ] Cloud sync
 - [ ] Dark mode
@@ -133,3 +205,4 @@ This project is licensed under the MIT License.
 - [Android Jetpack](https://developer.android.com/jetpack)
 - [Material Design](https://material.io/)
 - [Kotlin](https://kotlinlang.org/)
+
